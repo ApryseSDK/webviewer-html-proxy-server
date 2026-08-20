@@ -1,0 +1,57 @@
+name: Encodify Anonymizer Build and Push to GCP Artifact Registry [encode-core]
+run-name: ${{ github.actor }} is Building the Anonymizer image with tag ${{ github.event.inputs.tag }}  🚀
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag for the Docker image'
+        required: true
+        default: 'latest'
+        type: string
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  build:
+    runs-on: encodify-runner-dind
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v7.0.1
+      with:
+        sparse-checkout: anonymizeDB
+
+    - name: Pre-build Check
+      run: |
+        pwd
+        echo "Listing files in the directory"
+        ls
+        echo "Listing files in the anonymizeDB directory"
+        ls -lrth anonymizeDB
+
+    - name: Authenticate with Google Cloud
+      uses: 'google-github-actions/auth@v3'
+      with:
+        project_id: ${{ secrets.GCP_CORE_PROJECT_ID }}
+        workload_identity_provider: ${{ secrets.GCP_CORE_WORKLOAD_IDENTITY_PROVIDER }}
+        service_account: ${{ secrets.GCP_CORE_BUILDER_SA }}
+
+    - name: Set up Google Cloud SDK
+      uses: 'google-github-actions/setup-gcloud@v3.0.1'
+      with:
+        version: 'latest'
+
+    - name: Gcloud Auth Configure Docker
+      run: |
+        gcloud version
+        gcloud auth configure-docker europe-north1-docker.pkg.dev
+
+    - name: Docker build and push
+      uses: docker/build-push-action@v7.3.0 # https://github.com/marketplace/actions/build-and-push-docker-images
+      with:
+        context: ./anonymizeDB
+        push: true
+        tags: europe-north1-docker.pkg.dev/encode-core/common-tools/anonymizer:${{ github.event.inputs.tag }}%
